@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local signing material - never commit signing keys
+*.keystore
+*.jks
+*.keystore.lock
