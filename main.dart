@@ -209,25 +209,37 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleAdminLogin() async {
+    if (isLoading) return;
     setState(() => isLoading = true);
-    final savedPin = await _getAdminPin();
-    setState(() => isLoading = false);
-
-    if (adminPinCtrl.text.trim() == savedPin) {
+    try {
+      final savedPin = await _getAdminPin();
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen(isAdmin: true, currentTeacher: null)),
-      );
-    } else {
+
+      if (adminPinCtrl.text.trim() == savedPin) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen(isAdmin: true, currentTeacher: null)),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ghalat Admin PIN.'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ghalat Admin PIN! Default PIN 1234 hai.'), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text('Login nahi ho saka. Internet aur Firebase connection check karein.'),
+          backgroundColor: Colors.red,
+        ),
       );
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
   Future<void> _handleTeacherLogin() async {
+    if (isLoading) return;
     final loginInput = teacherIdCtrl.text.trim();
     final passInput = teacherPassCtrl.text.trim();
 
@@ -239,33 +251,55 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => isLoading = true);
-    final snap = await FirebaseFirestore.instance.collection('teachers').get();
-    Teacher? matchedTeacher;
+    try {
+      final snap = await FirebaseFirestore.instance.collection('teachers').get();
+      Teacher? matchedTeacher;
 
-    for (var doc in snap.docs) {
-      final t = Teacher.fromDoc(doc);
-      if ((t.mobile == loginInput || t.cnic == loginInput) && t.canLogin && t.loginPassword == passInput) {
-        matchedTeacher = t;
-        break;
+      for (final doc in snap.docs) {
+        final teacher = Teacher.fromDoc(doc);
+        if ((teacher.mobile == loginInput || teacher.cnic == loginInput) &&
+            teacher.canLogin &&
+            teacher.loginPassword == passInput) {
+          matchedTeacher = teacher;
+          break;
+        }
       }
-    }
-    setState(() => isLoading = false);
 
-    if (matchedTeacher != null) {
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => HomeScreen(isAdmin: false, currentTeacher: matchedTeacher)),
-      );
-    } else {
+      if (matchedTeacher != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => HomeScreen(isAdmin: false, currentTeacher: matchedTeacher),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Login fail. Admin se approved teacher credentials check karein.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Login Fail! Sirf Admin se approved Teacher hi login kar sakta hai.'),
+          content: Text('Login nahi ho saka. Internet aur Firebase connection check karein.'),
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    adminPinCtrl.dispose();
+    teacherIdCtrl.dispose();
+    teacherPassCtrl.dispose();
+    super.dispose();
   }
 
   @override
