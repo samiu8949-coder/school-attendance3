@@ -610,6 +610,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (canLogin) ...[
                   TextField(
                     controller: passCtrl,
+                    obscureText: true,
+                    enableSuggestions: false,
+                    autocorrect: false,
                     decoration: const InputDecoration(labelText: 'Set Login Password', border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 8),
@@ -2150,14 +2153,86 @@ class _HomeScreenState extends State<HomeScreen> {
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () async {
-              if (await _verifyAdminPin()) {
-                for (var col in ['teachers', 'students', 'attendance_reports', 'attendance_records', 'archive']) {
-                  final snap = await _db.collection(col).get();
-                  for (var doc in snap.docs) {
-                    await doc.reference.delete();
+              final confirmController = TextEditingController();
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Permanently Delete School Data?'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'This permanently deletes teachers, students, attendance reports and archive records. Export a backup first. Camera settings and app settings will not be deleted.',
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: confirmController,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Type DELETE to confirm',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(
+                        dialogContext,
+                        confirmController.text.trim() == 'DELETE',
+                      ),
+                      child: const Text('Continue'),
+                    ),
+                  ],
+                ),
+              );
+              confirmController.dispose();
+              if (confirmed != true || !mounted) return;
+              if (!await _verifyAdminPin() || !mounted) return;
+
+              try {
+                for (final collectionName in [
+                  'teachers',
+                  'students',
+                  'attendance_reports',
+                  'attendance_records',
+                  'archive',
+                ]) {
+                  final snapshot = await _db.collection(collectionName).get();
+                  for (var start = 0; start < snapshot.docs.length; start += 400) {
+                    final batch = _db.batch();
+                    final end = (start + 400 < snapshot.docs.length)
+                        ? start + 400
+                        : snapshot.docs.length;
+                    for (final doc in snapshot.docs.sublist(start, end)) {
+                      batch.delete(doc.reference);
+                    }
+                    await batch.commit();
                   }
                 }
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('All School Data Deleted!')));
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('School data deleted successfully.')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Data delete nahi ho saka: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
               }
             },
             icon: const Icon(Icons.warning),
